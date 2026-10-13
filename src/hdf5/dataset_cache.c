@@ -157,6 +157,7 @@ void dataset_cache_entry_update_open_files(struct dataset_cache_entry *dce, hsiz
 
   /* Update all affected files */
   assert(dce->nr_files > 1);
+  assert(elements_per_file > 0);
   hsize_t file1 = start / elements_per_file;
   if(file1 >= dce->nr_files)file1 = dce->nr_files-1;
   hsize_t file2 = (start+count) / elements_per_file;
