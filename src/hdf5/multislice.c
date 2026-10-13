@@ -101,7 +101,8 @@ int multislice_init(struct multislice *ms, const int rank, int nr_slices,
 /*
   Select the data for the next read operation using H5Sselect_hyperslab().
 */
-int multislice_select_next_buffer_data(struct multislice *ms, hid_t file_space_id, hsize_t *nr_elements_to_read) {
+int multislice_select_next_buffer_data(struct multislice *ms, hid_t file_space_id, hsize_t *nr_elements_to_read,
+                                       hsize_t length, struct dataset_cache_entry *dce) {
 
   hsize_t *select_start = NULL;
   hsize_t *select_count = NULL;
@@ -126,6 +127,11 @@ int multislice_select_next_buffer_data(struct multislice *ms, hid_t file_space_i
     H5Sselect_none(file_space_id);
   }
 
+  /* Close files if necessary (in case of VDS) */
+  if(dataset_cache_entry_refresh_needed(dce)) {
+    dataset_cache_entry_refresh(dce);
+  }
+
   /*
     Will need to accumulate selection info
 
@@ -140,7 +146,7 @@ int multislice_select_next_buffer_data(struct multislice *ms, hid_t file_space_i
   /* Compute how many elements we can select: one buffer full, or until end (whichever is less) */
   *nr_elements_to_read = 0;
   hsize_t elements_left_in_buffer = min_size(ms->elements_per_buffer, ms->elements_left_total);
-  while((elements_left_in_buffer > 0) && (nr_selections < MAX_SELECTIONS_PER_BUFFER)) {
+  while((elements_left_in_buffer > 0) && (nr_selections < MAX_SELECTIONS_PER_BUFFER) && (dataset_cache_entry_refresh_needed(dce)==0)) {
 
     /* Find the start and count for the current slice */
     assert(ms->slice_nr < ms->nr_slices);
@@ -156,6 +162,7 @@ int multislice_select_next_buffer_data(struct multislice *ms, hid_t file_space_i
       assert(nr_selections < MAX_SELECTIONS_PER_BUFFER);
       select_start[nr_selections] = slice_start + ms->offset_in_slice;
       select_count[nr_selections] = elements_to_read;
+      dataset_cache_entry_update_open_files(dce, length, select_start[nr_selections], select_count[nr_selections]);
       nr_selections += 1;
     }
 

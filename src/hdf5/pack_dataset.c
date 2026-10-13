@@ -113,7 +113,7 @@ int pack_dataset_multi_slice_with_max_size(struct dataset_cache_entry *dce, cons
 
     /* Try to select the next buffer full of elements to read */
     hsize_t nr_elements_to_read;
-    int err = multislice_select_next_buffer_data(&ms, file_space_id, &nr_elements_to_read);
+    int err = multislice_select_next_buffer_data(&ms, file_space_id, &nr_elements_to_read, file_dims[0], dce);
 
     /* Negative return value indicates failure */
     if(err < 0)goto cleanup;

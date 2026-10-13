@@ -6,6 +6,8 @@
 #include "dataset_cache.h"
 #include "chunk_cache_params.h"
 
+#define MAX_OPEN_VDS_FILES 4
+
 /* Comparison function for dataset names */
 static int cmpfunc(const void *val1, const void *val2) {
   return strcmp(val1, val2);
@@ -16,26 +18,60 @@ static struct dataset_cache_entry *dataset_cache_entry_new(hid_t dataset_id, con
 
   struct dataset_cache_entry *entry = malloc(sizeof(struct dataset_cache_entry));
 
+  /* Store the dataset ID etc */
+  dataset_cache_entry_init(entry, dataset_id);
+
   /* Store the dataset name */
+  assert(entry->name == NULL);
   size_t len = strlen(name);
   entry->name = malloc((len+1)*sizeof(char));
   strcpy(entry->name, name);
 
-  /* Store the dataset ID */
-  entry->dataset_id = dataset_id;
-
   return entry;
 }
 
-/* Initialize a temporary, nameless cache entry */
+/* Initialize a cache entry */
 void dataset_cache_entry_init(struct dataset_cache_entry *dce, hid_t dataset_id) {
+
+  /* Store the dataset handle */
   dce->dataset_id = dataset_id;
+
+  /* Set some default values */
   dce->name = NULL;
+  dce->file_is_open = NULL;
+  dce->nr_files_open = 0;
+  dce->nr_files = 0;
+
+#ifndef SHADOW_CACHE
+
+  /* Try to determine if this is a virtual dataset */
+  hid_t create_plist = H5Dget_create_plist(dce->dataset_id);
+  if(create_plist >= 0) {
+    if(H5Pget_layout(create_plist) == H5D_VIRTUAL) {
+      herr_t err = H5Pget_virtual_count(create_plist, &(dce->nr_files));
+      if(err < 0)dce->nr_files = 0;
+    }
+    H5Pclose(create_plist);
+  }
+
+  /* If this is a virtual dataset, allocate the array of open file flags */
+  if(dce->nr_files > 0) {
+    dce->file_is_open = malloc(dce->nr_files*sizeof(bool));
+    if(dce->file_is_open) {
+      for(size_t i=0; i<dce->nr_files; i+=1) {
+        dce->file_is_open[i] = false;
+      }
+    } else {
+      dce->nr_files = 0;
+    }
+  }
+#endif
 }
 
 /* Deallocate a cache entry */
 static void dataset_cache_entry_free(struct dataset_cache_entry *entry) {
-  free(entry->name);
+  if(entry->name)free(entry->name);
+  if(entry->file_is_open)free(entry->file_is_open);
   free(entry);
 }
 
@@ -102,4 +138,63 @@ struct dataset_cache_entry *dataset_cache_open_dataset(struct dataset_cache *ds_
   ordered_map_add_item_head(ds_cache->map, new_entry->name, new_entry);
 
   return new_entry;
+}
+
+void dataset_cache_entry_update_open_files(struct dataset_cache_entry *dce, hsize_t length,
+                                           hsize_t start, hsize_t count) {
+
+  /* No need to do anything if we don't have multiple files */
+  if(dce->nr_files < 2)return;
+
+  /* Don't do anything if we have more files than elements */
+  if(length < dce->nr_files)return;
+
+  /* This should be allocated */
+  assert(dce->file_is_open);
+
+  /* Assume equal partitioning between files */
+  hsize_t elements_per_file = length / dce->nr_files;
+
+  /* Update all affected files */
+  assert(dce->nr_files > 1);
+  hsize_t file1 = start / elements_per_file;
+  if(file1 >= dce->nr_files)file1 = dce->nr_files-1;
+  hsize_t file2 = (start+count) / elements_per_file;
+  if(file2 >= dce->nr_files)file2 = dce->nr_files-1;
+  for(hsize_t file_nr=file1; file_nr<=file2; file_nr+=1) {
+    assert(file_nr < dce->nr_files);
+    if(!dce->file_is_open[file_nr]) {
+      dce->file_is_open[file_nr] = true;
+      dce->nr_files_open += 1;
+    }
+  }
+}
+
+int dataset_cache_entry_refresh_needed(struct dataset_cache_entry *dce) {
+
+  /* No need to do anything if we don't have multiple files */
+  if(dce->nr_files < 2)return 0;
+
+  /* Check if we have too many open files */
+  if(dce->nr_files_open <= MAX_OPEN_VDS_FILES) {
+    return 0;
+  } else {
+    return 1;
+  }
+}
+
+
+void dataset_cache_entry_refresh(struct dataset_cache_entry *dce) {
+
+#ifndef SHADOW_CACHE
+  /* Close any open files */
+  H5Drefresh(dce->dataset_id);
+#endif
+
+  /* Flag all files as closed */
+  assert(dce->file_is_open);
+  for(size_t i=0; i<dce->nr_files; i+=1) {
+    dce->file_is_open[i] = false;
+  }
+  dce->nr_files_open = 0;
 }
