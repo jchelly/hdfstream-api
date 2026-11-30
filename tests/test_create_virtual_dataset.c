@@ -26,29 +26,32 @@ int main(int argc, char *argv[]) {
   (void) argc;
   (void) argv;
 
-  /* Create an in memory HDF5 file */
-  hid_t file_id = create_file_in_memory();
+  for(int rank=1; rank<5; rank+=1) {
 
-  /* Create a dataset */
-  const int rank = 1;
-  hsize_t dims[1] = {100};
-  create_dataset(file_id, "data", rank, dims, H5T_NATIVE_INT, fill_data);
+    /* Create an in memory HDF5 file */
+    hid_t file_id = create_file_in_memory();
 
-  /* Create a virtual dataset */
-  const size_t nr_mappings = 10;
-  create_virtual_dataset(file_id, "data", "virtual_data", nr_mappings);
+    /* Create a dataset */
+    hsize_t dims[] = {100,3,3,3,3};
+    create_dataset(file_id, "data", rank, dims, H5T_NATIVE_INT, fill_data);
 
-  /* Verify the layout and number of mappings */
-  hid_t dset_id = H5Dopen(file_id, "virtual_data", H5P_DEFAULT);
-  hid_t plist_id = H5Dget_create_plist(dset_id);
-  verify(H5Pget_layout(plist_id) == H5D_VIRTUAL);
-  size_t count = 0;
-  verify(H5Pget_virtual_count(plist_id, &count) >= 0);
-  verify(count == nr_mappings);
+    /* Create a virtual dataset */
+    const size_t nr_mappings = 10;
+    create_virtual_dataset(file_id, "data", "virtual_data", nr_mappings);
 
-  H5Pclose(plist_id);
-  H5Dclose(dset_id);
-  H5Fclose(file_id);
-  verify_all_closed();
+    /* Verify the layout and number of mappings */
+    hid_t dset_id = H5Dopen(file_id, "virtual_data", H5P_DEFAULT);
+    hid_t plist_id = H5Dget_create_plist(dset_id);
+    verify(H5Pget_layout(plist_id) == H5D_VIRTUAL);
+    size_t count = 0;
+    verify(H5Pget_virtual_count(plist_id, &count) >= 0);
+    verify(count == nr_mappings);
+
+    H5Pclose(plist_id);
+    H5Dclose(dset_id);
+    H5Fclose(file_id);
+    verify_all_closed();
+  }
+
   return 0;
 }
