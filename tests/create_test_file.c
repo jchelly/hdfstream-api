@@ -136,8 +136,11 @@ FILE *create_temp_fd(void) {
   Create a HDF5 virtual dataset with mappings pointing at the specified source.
   Creates roughly equal size mappings along the first dimension.
 */
-void create_virtual_dataset(hid_t file_id, hid_t source_id, char *source_name,
-                            char *vds_name, size_t nr_mappings) {
+void create_virtual_dataset(hid_t file_id, char *source_name, char *vds_name, size_t nr_mappings) {
+
+  /* Open the source dataset */
+  hid_t source_id = H5Dopen(file_id, source_name, H5P_DEFAULT);
+  verify(source_id >= 0);
 
   /* Get the type of the source dataset */
   hid_t source_type = H5Dget_type(source_id);
@@ -189,6 +192,7 @@ void create_virtual_dataset(hid_t file_id, hid_t source_id, char *source_name,
 
   H5Dclose(vds_id);
   H5Pclose(create_props);
+  H5Dclose(source_id);
   H5Sclose(source_space);
   H5Tclose(source_type);
 }

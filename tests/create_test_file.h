@@ -40,8 +40,7 @@ hid_t create_temp_hdf5_file(char *template);
 /*
   Create a virtual dataset referring to the specified dataset in the same file
 */
-void create_virtual_dataset(hid_t file_id, hid_t source_id, char *source_name,
-                            char *vds_name, size_t nr_mappings);
+void create_virtual_dataset(hid_t file_id, char *source_name, char *vds_name, size_t nr_mappings);
 
 
 #endif

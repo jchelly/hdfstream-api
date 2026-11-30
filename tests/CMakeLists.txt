@@ -40,8 +40,9 @@ add_library(testlib
 
 target_link_libraries(testlib ${HDF5_C_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT} msgpack-c rt)
 
-# Unit tests of functions used to implement the reader processes
+# Unit tests of functions used to implement the reader processes and tests
 foreach(TEST_NAME
+    create_virtual_dataset
     file_cache
     file_cache_expiry
     dataset_cache
