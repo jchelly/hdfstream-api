@@ -178,6 +178,10 @@ void create_virtual_dataset(hid_t file_id, char *source_name, char *vds_name, si
     offset += mapping_size;
     verify(start[0] < dims[0]);
     verify(start[0]+count[0] <= dims[0]);
+    for(int i=1; i<rank; i+=1) {
+      start[i] = 0;
+      count[i] = dims[i];
+    }
     verify(H5Sselect_hyperslab(source_space, H5S_SELECT_SET, start, NULL, count, NULL) >= 0);
 
     /* Create the mapping */
