@@ -53,6 +53,7 @@ int main(int argc, char *argv[]) {
   struct dataset_cache_entry dce;
   dataset_cache_entry_init(&dce, dataset_id);
   verify(pack_dataset(&dce, pk, /* data_size_limit = */ SIZE_MAX, buffer_size) == 0);
+  dataset_cache_entry_cleanup(&dce);
   fclose(fd);
 
   H5Dclose(dataset_id);

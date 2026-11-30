@@ -68,10 +68,21 @@ void dataset_cache_entry_init(struct dataset_cache_entry *dce, hid_t dataset_id)
 #endif
 }
 
+/* Clean up memory in a cache entry (e.g. for use with a static cache entry) */
+void dataset_cache_entry_cleanup(struct dataset_cache_entry *entry) {
+  if(entry->name) {
+    free(entry->name);
+    entry->name = NULL;
+  }
+  if(entry->file_is_open) {
+    free(entry->file_is_open);
+    entry->file_is_open = NULL;
+  }
+}
+
 /* Deallocate a cache entry */
 static void dataset_cache_entry_free(struct dataset_cache_entry *entry) {
-  if(entry->name)free(entry->name);
-  if(entry->file_is_open)free(entry->file_is_open);
+  dataset_cache_entry_cleanup(entry);
   free(entry);
 }
 

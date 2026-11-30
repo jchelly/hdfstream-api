@@ -56,6 +56,7 @@ int main(int argc, char *argv[]) {
     struct dataset_cache_entry dce;
     dataset_cache_entry_init(&dce, dataset_id);
     verify(pack_dataset_slice(&dce, /*rank=*/ 1, start, count, /*buffer_size=*/ 1024, *pk) == 0);
+    dataset_cache_entry_cleanup(&dce);
 
     /* Now unpack the data */
     msgpack_unpacked msg;

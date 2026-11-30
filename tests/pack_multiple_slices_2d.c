@@ -26,9 +26,11 @@ void pack_multiple_slices_2d(hid_t dataset_id, int rank, int nx, int ny, int nr_
   if(max_size == 0) {
     dataset_cache_entry_init(&dce, dataset_id);
     result = pack_dataset_multi_slice(&dce, rank, nr_slices, start, count, buffer_size, *pk);
+    dataset_cache_entry_cleanup(&dce);
   } else {
     dataset_cache_entry_init(&dce, dataset_id);
     result = pack_dataset_multi_slice_with_max_size(&dce, rank, nr_slices, start, count, buffer_size, *pk, max_size);
+    dataset_cache_entry_cleanup(&dce);
   }
 
   /* Check if the return code matches our expectation of whether this case should work */

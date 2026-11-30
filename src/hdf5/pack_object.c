@@ -34,6 +34,7 @@ int pack_object_recursive(hid_t loc_id, const char *name, msgpack_packer pk, int
   case H5I_DATASET:
     dataset_cache_entry_init(&dce, obj_id);
     check(pack_dataset(&dce, pk, data_size_limit, buffer_size));
+    dataset_cache_entry_cleanup(&dce);
     break;
   default:
     check(pack_unknown(pk));

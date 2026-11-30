@@ -35,6 +35,9 @@ void dataset_cache_free(struct dataset_cache *ds_cache);
 /* Initialize a static cache entry struct */
 void dataset_cache_entry_init(struct dataset_cache_entry *dce, hid_t dataset_id);
 
+/* Finalize a static cache entry struct. Does not close the dataset. */
+void dataset_cache_entry_cleanup(struct dataset_cache_entry *dce);
+
 /* Update approximate count of currently open VDS sub-files */
 void dataset_cache_entry_update_open_files(struct dataset_cache_entry *dce, hsize_t length,
                                            hsize_t start, hsize_t count);
