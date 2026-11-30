@@ -7,6 +7,8 @@
 
 #include "verify.h"
 
+#define MAX_DIMS 32
+
 /*
   Create an empty,  writable HDF5 file
 */
@@ -128,4 +130,65 @@ FILE *create_temp_fd(void) {
   verify(fp);
 
   return fp;
+}
+
+/*
+  Create a HDF5 virtual dataset with mappings pointing at the specified source.
+  Creates roughly equal size mappings along the first dimension.
+*/
+void create_virtual_dataset(hid_t file_id, hid_t source_id, char *source_name,
+                            char *vds_name, size_t nr_mappings) {
+
+  /* Get the type of the source dataset */
+  hid_t source_type = H5Dget_type(source_id);
+  verify(source_type >= 0);
+
+  /* Get the dataspace of the source dataset */
+  hid_t source_space = H5Dget_space(source_id);
+  verify(source_space >= 0);
+
+  /* Set up the dataset creation property list with a virtual layout */
+  hid_t create_props = H5Pcreate(H5P_DATASET_CREATE);
+  verify(H5Pset_layout(create_props, H5D_VIRTUAL) >= 0);
+
+  /* Get dimensions of the source dataset (must not be scalar) */
+  int rank = H5Sget_simple_extent_ndims(source_space);
+  verify(rank >= 1);
+  verify(rank <= MAX_DIMS);
+  hsize_t dims[MAX_DIMS];
+  verify(H5Sget_simple_extent_dims(source_space, dims, NULL) == rank);
+
+  /* Decide mapping size */
+  hsize_t mapping_size = dims[0] / ((hsize_t) nr_mappings);
+  verify(mapping_size >= 1);
+
+  /* Create the mappings */
+  hsize_t offset = 0;
+  for(hsize_t mapping_nr=0; mapping_nr<nr_mappings; mapping_nr+=1) {
+
+    /* Select elements to map (will use the same selection in source and virtual datasets) */
+    hsize_t start[MAX_DIMS];
+    hsize_t count[MAX_DIMS];
+    start[0] = offset;
+    count[0] = mapping_size;
+    offset += mapping_size;
+    verify(start[0] < dims[0]);
+    verify(start[0]+count[0] <= dims[0]);
+    verify(H5Sselect_hyperslab(source_space, H5S_SELECT_SET, start, NULL, count, NULL) >= 0);
+
+    /* Create the mapping */
+    verify(H5Pset_virtual(create_props, source_space, ".", source_name, source_space) >= 0);
+  }
+
+  /* Clear the selection */
+  verify(H5Sselect_all(source_space) >= 0);
+
+  /* Create the dataset */
+  hid_t vds_id = H5Dcreate(file_id, vds_name, source_type, source_space, H5P_DEFAULT, create_props, H5P_DEFAULT);
+  verify(vds_id >= 0);
+
+  H5Dclose(vds_id);
+  H5Pclose(create_props);
+  H5Sclose(source_space);
+  H5Tclose(source_type);
 }
