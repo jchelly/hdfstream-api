@@ -54,6 +54,7 @@ hid_t create_file_in_memory(void) {
   H5Pset_fapl_core(fapl_id, (size_t) 1024*1024, false);
   hid_t file_id = H5Fcreate("in_mmeory.hdf5", H5F_ACC_TRUNC, H5P_DEFAULT, fapl_id);
   verify(file_id>=0);
+  H5Pclose(fapl_id);
   return file_id;
 }
 
