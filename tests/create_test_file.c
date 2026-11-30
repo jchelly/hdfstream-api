@@ -170,12 +170,18 @@ void create_virtual_dataset(hid_t file_id, char *source_name, char *vds_name, si
   hsize_t offset = 0;
   for(hsize_t mapping_nr=0; mapping_nr<nr_mappings; mapping_nr+=1) {
 
+    /* Determine number of elements in this mapping */
+    size_t n = mapping_size;
+    if(mapping_nr == 0) {
+      n += (dims[0] % nr_mappings);
+    }
+
     /* Select elements to map (will use the same selection in source and virtual datasets) */
     hsize_t start[MAX_DIMS];
     hsize_t count[MAX_DIMS];
     start[0] = offset;
-    count[0] = mapping_size;
-    offset += mapping_size;
+    count[0] = n;
+    offset += n;
     verify(start[0] < dims[0]);
     verify(start[0]+count[0] <= dims[0]);
     for(int i=1; i<rank; i+=1) {
@@ -187,6 +193,7 @@ void create_virtual_dataset(hid_t file_id, char *source_name, char *vds_name, si
     /* Create the mapping */
     verify(H5Pset_virtual(create_props, source_space, ".", source_name, source_space) >= 0);
   }
+  verify(offset == dims[0]); /* should include all elements */
 
   /* Clear the selection */
   verify(H5Sselect_all(source_space) >= 0);
