@@ -8,6 +8,9 @@
 #include "verify_all_closed.h"
 #include "pack_dataset.h"
 #include "create_test_file.h"
+#include "decoder.h"
+#include "pack_and_decode.h"
+
 
 int main(int argc, char *argv[]) {
 
@@ -52,16 +55,24 @@ int main(int argc, char *argv[]) {
     create_attribute(dataset_id, "double_2d", 2, attr_dims, H5T_NATIVE_DOUBLE, &data);
   }
 
-  /* Set up a msgpack packer */
-  msgpack_packer pk;
-  FILE *fd = create_temp_fd();
-  msgpack_packer_init(&pk, fd, msgpack_fbuffer_write);
-
-  /* Pack the dataset contents to a file */
+  /* Pack the object and decode the result */
   size_t buffer_size = 1024; /* Unrealistically small so we write multiple chunks */
-  verify(pack_dataset(dataset_id, pk, /* data_size_limit = */ SIZE_MAX, buffer_size) == 0);
-  fclose(fd);
+  hs_object obj = pack_and_decode(dataset_id, /* max_depth = */ 1, /* data_size_limit = */ SIZE_MAX, buffer_size);
 
+  /* Check the dataset values */
+  verify(obj.type == HS_DATASET);
+  verify(obj.dataset.data->ndarray.rank == 1);
+  verify(obj.dataset.data->ndarray.shape[0] == (size_t) nr_elements);
+  int *idata = obj.dataset.data->ndarray.data;
+  for(int i=0; i<nr_elements; i+=1) {
+    verify(idata[i]==i);
+  }
+  verify(obj.dataset.attrs.nr_attrs == 3);
+
+  /* Free decoded object */
+  hs_free_object(&obj);
+
+  /* Tidy up HDF5 data */
   H5Dclose(dataset_id);
   H5Fclose(file_id);
   verify_all_closed();

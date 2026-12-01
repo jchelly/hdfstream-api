@@ -3,6 +3,7 @@
 
 #include <hdf5.h>
 #include "slice_limits.h"
+#include "dataset_cache.h"
 
 struct multislice {
   int rank;
@@ -44,6 +45,7 @@ int multislice_init(struct multislice *ms, const int rank, const int nr_slices,
    1 : no more data to read for this array
   -1 : failure
 */
-int multislice_select_next_buffer_data(struct multislice *ms, hid_t file_space_id, hsize_t *nr_elements_to_read);
+int multislice_select_next_buffer_data(struct multislice *ms, hid_t file_space_id, hsize_t *nr_elements_to_read,
+                                       hsize_t length, struct dataset_cache_entry *dce);
 
 #endif

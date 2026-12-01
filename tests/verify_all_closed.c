@@ -32,4 +32,5 @@ void verify_all_closed(void) {
   verify(count_identifiers(H5I_DATASET) == 0);
   verify(count_identifiers(H5I_MAP) == 0);
   verify(count_identifiers(H5I_ATTR) == 0);
+  verify(count_identifiers(H5I_GENPROP_LST) == 0);
 }

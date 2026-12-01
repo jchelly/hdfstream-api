@@ -43,6 +43,11 @@ int main(int argc, char *argv[]) {
   free(data);
   H5Sclose(dspace_id);
 
+  /* Create a virtual dataset mapped to the real dataset */
+  size_t nr_mappings = 20;
+  create_virtual_dataset(file_id, "int_data_1d", "int_data_1d_vds", nr_mappings);
+  hid_t vds_id = H5Dopen(file_id, "int_data_1d_vds", H5P_DEFAULT);
+
   /* RNG seed */
   unsigned int seed = 0;
 
@@ -52,47 +57,53 @@ int main(int argc, char *argv[]) {
   hsize_t count[max_slices_for_test];
   verify(max_slices_for_test <= HDFSTREAM_MAX_SLICES);
 
-  /* Loop over test cases */
-  int nr_reps = 100;
-  for(int rep_nr=0; rep_nr<nr_reps; rep_nr+=1) {
+  /* Repeat the test on the real and virtual datasets */
+  for(int is_virtual=0; is_virtual<2; is_virtual+=1) {
+    hid_t target_id = (is_virtual==0) ? dataset_id : vds_id;
 
-    /* Decide maximum slice size for this iteration */
-    hsize_t max_size = rand_r(&seed) % (nr_elements+1);
+    /* Loop over test cases */
+    int nr_reps = 100;
+    for(int rep_nr=0; rep_nr<nr_reps; rep_nr+=1) {
 
-    /* Generate starts and counts for the slices */
-    int nr_slices = 0;
-    hsize_t offset = 0;
-    while(true) {
+      /* Decide maximum slice size for this iteration */
+      hsize_t max_size = rand_r(&seed) % (nr_elements+1);
 
-      /* Possibly skip some elements */
-      hsize_t nr_skipped = rand_r(&seed) % (max_size+1);
+      /* Generate starts and counts for the slices */
+      int nr_slices = 0;
+      hsize_t offset = 0;
+      while(true) {
 
-      /* Choose the size of this slice */
-      hsize_t this_count = rand_r(&seed) % (max_size+1);
+        /* Possibly skip some elements */
+        hsize_t nr_skipped = rand_r(&seed) % (max_size+1);
 
-      if(offset + nr_skipped + this_count <= (hsize_t) nr_elements) {
-        /* If the slice is in range, store it */
-        offset += nr_skipped;
-        start[nr_slices] = offset;
-        count[nr_slices] = this_count;
-        offset += this_count;
-        nr_slices += 1;
-      } else {
-        /* Otherwise there's no room for any more slices */
-        break;
+        /* Choose the size of this slice */
+        hsize_t this_count = rand_r(&seed) % (max_size+1);
+
+        if(offset + nr_skipped + this_count <= (hsize_t) nr_elements) {
+          /* If the slice is in range, store it */
+          offset += nr_skipped;
+          start[nr_slices] = offset;
+          count[nr_slices] = this_count;
+          offset += this_count;
+          nr_slices += 1;
+        } else {
+          /* Otherwise there's no room for any more slices */
+          break;
+        }
+        if(nr_slices >= max_slices_for_test)break;
       }
-      if(nr_slices >= max_slices_for_test)break;
-    }
 
-    /* Run the test with the random slices */
-    if(nr_slices > 0) {
-      size_t buffer_sizes[] = {4, 8, 13, 32, 259, 1024, 10*1024};
-      for(int i=0; i<7; i+=1) {
-	pack_multiple_slices_1d(dataset_id, /* rank= */ 1, nr_slices, start, count, true, buffer_sizes[i], 0);
+      /* Run the test with the random slices */
+      if(nr_slices > 0) {
+        size_t buffer_sizes[] = {4, 8, 13, 32, 259, 1024, 10*1024};
+        for(int i=0; i<7; i+=1) {
+          pack_multiple_slices_1d(target_id, /* rank= */ 1, nr_slices, start, count, true, buffer_sizes[i], 0);
+        }
       }
     }
   }
 
+  H5Dclose(vds_id);
   H5Dclose(dataset_id);
   H5Fclose(file_id);
   verify_all_closed();
