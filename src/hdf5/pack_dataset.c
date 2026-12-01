@@ -115,12 +115,18 @@ int pack_dataset_multi_slice_with_max_size(struct dataset_cache_entry *dce, cons
   for(int i=0; i<rank; i+=1)
     chunk_dims[i] = ms.total_count[i];
 
+  /* Size of dataset in the first dimension. Used to estimate how many files
+     we have opened in virtual datasets. Currently not used for scalars, but
+     we should avoid passing the undefined file_dims[0] for 0-d datasets. */
+  hsize_t length = 1;
+  if(rank > 0)length = file_dims[0];
+
   /* Read and encode array contents until done */
   while(true) {
 
     /* Try to select the next buffer full of elements to read */
     hsize_t nr_elements_to_read;
-    int err = multislice_select_next_buffer_data(&ms, file_space_id, &nr_elements_to_read, file_dims[0], dce);
+    int err = multislice_select_next_buffer_data(&ms, file_space_id, &nr_elements_to_read, length, dce);
 
     /* Negative return value indicates failure */
     if(err < 0)goto cleanup;
