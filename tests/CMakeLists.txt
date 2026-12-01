@@ -62,6 +62,7 @@ foreach(TEST_NAME
     ordered_map_iterate
     shared_memory
     pack_dataset
+    pack_dataset_failure
     pack_virtual_dataset
     pack_virtual_dataset_failure
     pack_dataset_scalar
