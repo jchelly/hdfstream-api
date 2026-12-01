@@ -46,6 +46,7 @@ foreach(TEST_NAME
     file_cache
     file_cache_expiry
     dataset_cache
+    dataset_cache_vds
     worker
     worker_callback
     worker_callback_failure
