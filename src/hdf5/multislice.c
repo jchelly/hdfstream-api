@@ -6,7 +6,9 @@
 #include "select.h"
 
 /* Limit the number of hyperslab selections per read operation */
+#ifndef MAX_SELECTIONS_PER_BUFFER
 #define MAX_SELECTIONS_PER_BUFFER 10*1024
+#endif
 
 static hsize_t min_size(const hsize_t a, const hsize_t b) {
   if(a < b)
