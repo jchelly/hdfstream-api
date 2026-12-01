@@ -14,6 +14,7 @@ int pack_object_recursive(hid_t loc_id, const char *name, msgpack_packer pk, int
   int result = -1;
   hid_t obj_id = -1;
   struct dataset_cache_entry dce;
+  int need_dce_cleanup = 0;
 
   /* Open the specified HDF5 object */
   obj_id = H5Oopen(loc_id, name, H5P_DEFAULT);
@@ -33,8 +34,8 @@ int pack_object_recursive(hid_t loc_id, const char *name, msgpack_packer pk, int
     break;
   case H5I_DATASET:
     dataset_cache_entry_init(&dce, obj_id);
+    need_dce_cleanup = 1;
     check(pack_dataset(&dce, pk, data_size_limit, buffer_size));
-    dataset_cache_entry_cleanup(&dce);
     break;
   default:
     check(pack_unknown(pk));
@@ -46,6 +47,7 @@ int pack_object_recursive(hid_t loc_id, const char *name, msgpack_packer pk, int
 
  cleanup:
   if(obj_id >= 0)H5Oclose(obj_id);
+  if(need_dce_cleanup)dataset_cache_entry_cleanup(&dce);
   return result;
 }
 
