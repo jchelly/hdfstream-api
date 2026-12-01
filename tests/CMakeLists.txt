@@ -63,6 +63,7 @@ foreach(TEST_NAME
     shared_memory
     pack_dataset
     pack_virtual_dataset
+    pack_virtual_dataset_failure
     pack_dataset_scalar
     pack_dataset_vlen_string
     pack_dataset_vlen_int
