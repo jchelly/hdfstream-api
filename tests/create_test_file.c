@@ -136,6 +136,9 @@ FILE *create_temp_fd(void) {
 /*
   Create a HDF5 virtual dataset with mappings pointing at the specified source.
   Creates roughly equal size mappings along the first dimension.
+
+  If nr_mappings=0 then reading the dataset will return the fill value -1 for
+  all elements.
 */
 void create_virtual_dataset(hid_t file_id, char *source_name, char *vds_name, size_t nr_mappings) {
 
@@ -155,6 +158,10 @@ void create_virtual_dataset(hid_t file_id, char *source_name, char *vds_name, si
   hid_t create_props = H5Pcreate(H5P_DATASET_CREATE);
   verify(H5Pset_layout(create_props, H5D_VIRTUAL) >= 0);
 
+  /* Set a fill value, in case nr_mappings=0 */
+  int fill_value = -1;
+  verify(H5Pset_fill_value(create_props, H5T_NATIVE_INT, &fill_value) >= 0);
+
   /* Get dimensions of the source dataset (must not be scalar) */
   int rank = H5Sget_simple_extent_ndims(source_space);
   verify(rank >= 1);
@@ -162,13 +169,13 @@ void create_virtual_dataset(hid_t file_id, char *source_name, char *vds_name, si
   hsize_t dims[MAX_DIMS];
   verify(H5Sget_simple_extent_dims(source_space, dims, NULL) == rank);
 
-  /* Decide mapping size */
-  hsize_t mapping_size = dims[0] / ((hsize_t) nr_mappings);
-  verify(mapping_size >= 1);
-
-  /* Create the mappings */
+  /* Create the mappings, if nr_mappings > 0 */
   hsize_t offset = 0;
   for(hsize_t mapping_nr=0; mapping_nr<nr_mappings; mapping_nr+=1) {
+
+    /* Decide mapping size */
+    hsize_t mapping_size = dims[0] / ((hsize_t) nr_mappings);
+    verify(mapping_size >= 1);
 
     /* Determine number of elements in this mapping */
     size_t n = mapping_size;
@@ -193,7 +200,7 @@ void create_virtual_dataset(hid_t file_id, char *source_name, char *vds_name, si
     /* Create the mapping */
     verify(H5Pset_virtual(create_props, source_space, ".", source_name, source_space) >= 0);
   }
-  verify(offset == dims[0]); /* should include all elements */
+  if(nr_mappings > 0)verify(offset == dims[0]); /* should include all elements */
 
   /* Clear the selection */
   verify(H5Sselect_all(source_space) >= 0);

@@ -12,12 +12,7 @@
 #include "pack_and_decode.h"
 
 
-int main(int argc, char *argv[]) {
-
-  (void) argc;
-  (void) argv;
-
-  printf("msgpack-c version is %s\n", MSGPACK_VERSION);
+static void run_test(size_t nr_mappings) {
 
   /* Create a file for testing */
   hid_t file_id = create_file_in_memory();
@@ -39,7 +34,7 @@ int main(int argc, char *argv[]) {
   H5Sclose(dspace_id);
 
   /* Create a virtual dataset mapped to the real dataset */
-  create_virtual_dataset(file_id, "int_data_1d", "int_data_1d_vds", /* nr_mappings = */ 23);
+  create_virtual_dataset(file_id, "int_data_1d", "int_data_1d_vds", nr_mappings);
   hid_t vds_id = H5Dopen(file_id, "int_data_1d_vds", H5P_DEFAULT);
 
   /* Pack the object and decode the result */
@@ -52,7 +47,11 @@ int main(int argc, char *argv[]) {
   verify(obj.dataset.data->ndarray.shape[0] == (size_t) nr_elements);
   int *idata = obj.dataset.data->ndarray.data;
   for(int i=0; i<nr_elements; i+=1) {
-    verify(idata[i]==i);
+    if(nr_mappings > 0) {
+      verify(idata[i]==i);
+    } else {
+      verify(idata[i]==-1); /* No mappings, so we get the fill value */
+    }
   }
 
   /* Free decoded object */
@@ -63,6 +62,22 @@ int main(int argc, char *argv[]) {
   H5Dclose(dataset_id);
   H5Fclose(file_id);
   verify_all_closed();
+}
 
+
+int main(int argc, char *argv[]) {
+
+  (void) argc;
+  (void) argv;
+
+  printf("msgpack-c version is %s\n", MSGPACK_VERSION);
+
+  int nr_tests = 8;
+  size_t all_nr_mappings[] = {0, 1, 2, 3, 4, 5, 10, 23};
+  for(int test_nr=0; test_nr<nr_tests; test_nr+=1) {
+    size_t nr_mappings = all_nr_mappings[test_nr];
+    printf("Test case with nr_mappings = %d\n", (int) nr_mappings);
+    run_test(nr_mappings);
+  }
   return 0;
 }
