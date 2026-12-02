@@ -154,40 +154,49 @@ struct dataset_cache_entry *dataset_cache_open_dataset(struct dataset_cache *ds_
 void dataset_cache_entry_update_open_files(struct dataset_cache_entry *dce, hsize_t length,
                                            hsize_t start, hsize_t count) {
 
-  /* No need to do anything if we don't have multiple files */
-  if(dce->nr_files < 2)return;
+  /* If this is not a virtual dataset, the array of flags is not allocated
+     and the number of files is zero  */
+  if(dce->nr_files == 0) {
+    assert(dce->file_is_open == NULL);
+    return;
+  } else {
+    assert(dce->file_is_open != NULL);
+  }
 
-  /* Don't do anything if we have more files than elements */
-  if(length < dce->nr_files)return;
+  /* Determine how many files we expect the elements to be spread over */
+  size_t nr_files = dce->nr_files;
+  if(nr_files > length)nr_files = length;
 
-  /* This should be allocated */
-  assert(dce->file_is_open);
+  /* If we only have a small number of files or elements, there's nothing to do */
+  if(nr_files <= MAX_OPEN_VDS_FILES)return;
+  if(nr_files < 2)return;
 
   /* Assume equal partitioning between files */
-  hsize_t elements_per_file = length / dce->nr_files;
-
-  /* Update all affected files */
-  assert(dce->nr_files > 1);
+  assert(nr_files > 0);
+  hsize_t elements_per_file = length / nr_files;
   assert(elements_per_file > 0);
-  hsize_t file1 = start / elements_per_file;
-  if(file1 >= dce->nr_files)file1 = dce->nr_files-1;
-  hsize_t file2 = (start+count) / elements_per_file;
-  if(file2 >= dce->nr_files)file2 = dce->nr_files-1;
-  for(hsize_t file_nr=file1; file_nr<=file2; file_nr+=1) {
-    assert(file_nr < dce->nr_files);
-    if(!dce->file_is_open[file_nr]) {
-      dce->file_is_open[file_nr] = true;
-      dce->nr_files_open += 1;
+
+  /* Find range of affected files */
+  hsize_t file_start = start / elements_per_file;
+  if(file_start >= nr_files)file_start = nr_files-1;
+  hsize_t file_end = (start+count) / elements_per_file;
+  if(file_end >= nr_files)file_end = nr_files-1;
+
+  /* Update the file open flags */
+  if(dce->file_is_open) {
+    for(hsize_t file_nr=file_start; file_nr<=file_end; file_nr+=1) {
+      assert(file_nr < dce->nr_files);
+      if(!dce->file_is_open[file_nr]) {
+        dce->file_is_open[file_nr] = true;
+        dce->nr_files_open += 1;
+      }
     }
   }
 }
 
 int dataset_cache_entry_refresh_needed(struct dataset_cache_entry *dce) {
 
-  /* No need to do anything if we don't have multiple files */
-  if(dce->nr_files < 2)return 0;
-
-  /* Check if we have too many open files */
+  /* Check if we have too many open files (always zero for non-virtual datasets) */
   if(dce->nr_files_open <= MAX_OPEN_VDS_FILES) {
     return 0;
   } else {
@@ -205,8 +214,10 @@ void dataset_cache_entry_refresh(struct dataset_cache_entry *dce) {
 
   /* Flag all files as closed */
   assert(dce->file_is_open);
-  for(size_t i=0; i<dce->nr_files; i+=1) {
-    dce->file_is_open[i] = false;
+  if(dce->file_is_open) {
+    for(size_t i=0; i<dce->nr_files; i+=1) {
+      dce->file_is_open[i] = false;
+    }
   }
   dce->nr_files_open = 0;
 }
