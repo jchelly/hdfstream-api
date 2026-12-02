@@ -54,7 +54,4 @@ int pack_dataset_multi_slice_with_max_size(struct dataset_cache_entry *dce, cons
 */
 int pack_dataset(struct dataset_cache_entry *dce, msgpack_packer pk, size_t data_size_limit, size_t buffer_size);
 
-int pack_dataset_from_id(hid_t dataset_id, msgpack_packer pk, size_t data_size_limit, size_t buffer_size);
-
-
 #endif
