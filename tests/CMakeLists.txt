@@ -37,14 +37,16 @@ add_library(testlib
   create_test_file.c
   decoder.c
   pack_and_decode.c)
+target_compile_definitions(testlib PUBLIC MAX_SELECTIONS_PER_BUFFER=4)
+target_link_libraries(testlib ${HDF5_C_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT} msgpack-c rt m)
 
-target_link_libraries(testlib ${HDF5_C_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT} msgpack-c rt)
-
-# Unit tests of functions used to implement the reader processes
+# Unit tests of functions used to implement the reader processes and tests
 foreach(TEST_NAME
+    create_virtual_dataset
     file_cache
     file_cache_expiry
     dataset_cache
+    dataset_cache_vds
     worker
     worker_callback
     worker_callback_failure
@@ -61,6 +63,11 @@ foreach(TEST_NAME
     ordered_map_iterate
     shared_memory
     pack_dataset
+    pack_dataset_failure
+    pack_virtual_dataset
+    pack_virtual_dataset_failure
+    pack_virtual_dataset_slice
+    pack_virtual_scalar_slice
     pack_dataset_scalar
     pack_dataset_vlen_string
     pack_dataset_vlen_int

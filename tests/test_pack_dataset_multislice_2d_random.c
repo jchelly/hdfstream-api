@@ -78,6 +78,11 @@ int main(int argc, char *argv[]) {
   free(data);
   H5Sclose(dspace_id);
 
+  /* Create a virtual dataset mapped to the real dataset */
+  size_t nr_mappings = 20;
+  create_virtual_dataset(file_id, "int_data_2d", "int_data_2d_vds", nr_mappings);
+  hid_t vds_id = H5Dopen(file_id, "int_data_2d_vds", H5P_DEFAULT);
+
   /* RNG seed */
   unsigned int seed = 0;
 
@@ -88,62 +93,68 @@ int main(int argc, char *argv[]) {
   hsize_t count[rank*max_slices_for_test];
   verify(max_slices_for_test <= HDFSTREAM_MAX_SLICES);
 
-  /* Loop over test cases */
-  int nr_reps = 1000;
-  for(int rep_nr=0; rep_nr<nr_reps; rep_nr+=1) {
+  /* Repeat the test on the real and virtual datasets */
+  for(int is_virtual=0; is_virtual<2; is_virtual+=1) {
+    hid_t target_id = (is_virtual==0) ? dataset_id : vds_id;
 
-    /* Decide maximum slice size in x for this iteration */
-    hsize_t max_size = rand_r(&seed) % (nx+1);
+    /* Loop over test cases */
+    int nr_reps = 1000;
+    for(int rep_nr=0; rep_nr<nr_reps; rep_nr+=1) {
 
-    /* Choose slice in the y direction */
-    hsize_t count_y = rand_r(&seed) % (ny+1);
-    hsize_t start_y = rand_r(&seed) % (ny - ((int) count_y) + 1);
+      /* Decide maximum slice size in x for this iteration */
+      hsize_t max_size = rand_r(&seed) % (nx+1);
 
-    /* Generate starts and counts for the slices */
-    int nr_slices = 0;
-    hsize_t offset = 0;
-    while(true) {
+      /* Choose slice in the y direction */
+      hsize_t count_y = rand_r(&seed) % (ny+1);
+      hsize_t start_y = rand_r(&seed) % (ny - ((int) count_y) + 1);
 
-      /* Possibly skip some elements */
-      hsize_t nr_skipped = rand_r(&seed) % (max_size + 1);
+      /* Generate starts and counts for the slices */
+      int nr_slices = 0;
+      hsize_t offset = 0;
+      while(true) {
 
-      /* Choose the size of this slice */
-      hsize_t this_count = rand_r(&seed) % (max_size + 1);
+        /* Possibly skip some elements */
+        hsize_t nr_skipped = rand_r(&seed) % (max_size + 1);
 
-      if(offset + nr_skipped + this_count <= (hsize_t) nx) {
-        /* If the slice is in range, store it */
-        offset += nr_skipped;
-        start[2*nr_slices+0] = offset;
-        start[2*nr_slices+1] = start_y;
-        count[2*nr_slices+0] = this_count;
-        count[2*nr_slices+1] = count_y;
-        offset += this_count;
-        nr_slices += 1;
-      } else {
-        /* Otherwise there's no room for any more slices */
-        break;
+        /* Choose the size of this slice */
+        hsize_t this_count = rand_r(&seed) % (max_size + 1);
+
+        if(offset + nr_skipped + this_count <= (hsize_t) nx) {
+          /* If the slice is in range, store it */
+          offset += nr_skipped;
+          start[2*nr_slices+0] = offset;
+          start[2*nr_slices+1] = start_y;
+          count[2*nr_slices+0] = this_count;
+          count[2*nr_slices+1] = count_y;
+          offset += this_count;
+          nr_slices += 1;
+        } else {
+          /* Otherwise there's no room for any more slices */
+          break;
+        }
+        if(nr_slices >= max_slices_for_test)break;
       }
-      if(nr_slices >= max_slices_for_test)break;
-    }
 
-    /* Run the test with the random slices */
-    if(nr_slices > 0) {
+      /* Run the test with the random slices */
+      if(nr_slices > 0) {
 
-      /* Will repeat the test with several buffer sizes */
-      size_t buffer_sizes[] = {4, 8, 13, 32, 259, 1024, 3001, 10*1024};
-      for(int buffer_size_nr=0; buffer_size_nr<8; buffer_size_nr+=1) {
-        size_t buffer_size = buffer_sizes[buffer_size_nr];
+        /* Will repeat the test with several buffer sizes */
+        size_t buffer_sizes[] = {4, 8, 13, 32, 259, 1024, 3001, 10*1024};
+        for(int buffer_size_nr=0; buffer_size_nr<8; buffer_size_nr+=1) {
+          size_t buffer_size = buffer_sizes[buffer_size_nr];
 
-        /* Will also try several different maximum array sizes (in bytes, zero means the default 4GB) */
-        size_t array_sizes[] = {0, 30, 73, 398};
-        for(int array_size_nr=0; array_size_nr<4; array_size_nr+=1) {
-          size_t this_max_size = array_sizes[array_size_nr];
-          bool succeeds = will_succeed(nr_slices, count, buffer_size, this_max_size);
-          pack_multiple_slices_2d(dataset_id, rank, nx, ny, nr_slices, start, count, succeeds, buffer_size, this_max_size);
+          /* Will also try several different maximum array sizes (in bytes, zero means the default 4GB) */
+          size_t array_sizes[] = {0, 30, 73, 398};
+          for(int array_size_nr=0; array_size_nr<4; array_size_nr+=1) {
+            size_t this_max_size = array_sizes[array_size_nr];
+            bool succeeds = will_succeed(nr_slices, count, buffer_size, this_max_size);
+            pack_multiple_slices_2d(target_id, rank, nx, ny, nr_slices, start, count, succeeds, buffer_size, this_max_size);
+          }
         }
       }
     }
   }
+  H5Dclose(vds_id);
   H5Dclose(dataset_id);
   H5Fclose(file_id);
   verify_all_closed();

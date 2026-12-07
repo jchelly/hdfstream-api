@@ -256,8 +256,9 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
             }
             // Loop over the map entries
             Map<String, Integer> paramCounts = new HashMap<>();
+            int max_param_name_length = 50;
             for (int i = 0; i < mapSize; i++) {
-                String name = unpacker.unpackString();
+                String name = MsgpackUtils.unpackLimitedString(unpacker, max_param_name_length);
                 // Count how many times we've seen this parameter name and abort if we have duplicates
                 paramCounts.put(name, paramCounts.getOrDefault(name, 0) + 1);
                 if(paramCounts.get(name) > 1) {

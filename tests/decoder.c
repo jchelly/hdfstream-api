@@ -97,13 +97,14 @@ static hs_object decode_group(msgpack_object obj) {
   return result;
 }
 
-static size_t *decode_shape(msgpack_object obj) {
+static void decode_shape(msgpack_object obj, int *rank, size_t **shape) {
+
   verify(obj.type == MSGPACK_OBJECT_ARRAY);
   size_t n = obj.via.array.size;
-  size_t *shape = malloc(sizeof(size_t)*n);
+  *shape = malloc(sizeof(size_t)*n);
   for(size_t i=0; i<n; i+=1)
-    shape[i] = msgpack_integer_as_size_t(obj.via.array.ptr[i]);
-  return shape;
+    (*shape)[i] = msgpack_integer_as_size_t(obj.via.array.ptr[i]);
+  *rank = (int) n;
 }
 
 static hs_object decode_dataset(msgpack_object obj) {
@@ -139,7 +140,7 @@ static hs_object decode_dataset(msgpack_object obj) {
     verify(field[i].key.type == MSGPACK_OBJECT_STR);
     if(msgpack_str_equals(field[i].key, "shape")) {
       /* Decode the dataset shape */
-      result.dataset.shape = decode_shape(field[i].val);
+      decode_shape(field[i].val, &result.dataset.rank, &result.dataset.shape);
     } else if(msgpack_str_equals(field[i].key, "type")) {
       /* Decode the dataset type string */
       result.dataset.type = copy_string(field[i].val);
@@ -188,7 +189,7 @@ static hs_object decode_ndarray(msgpack_object obj) {
     } else if (msgpack_str_equals(field[i].key, "kind")) {
       result.ndarray.kind = copy_string(field[i].val);
     } else if (msgpack_str_equals(field[i].key, "shape")) {
-      result.ndarray.shape = decode_shape(field[i].val);
+      decode_shape(field[i].val, &result.ndarray.rank, &result.ndarray.shape);
     } else if (msgpack_str_equals(field[i].key, "nbytes")) {
       result.ndarray.nbytes = msgpack_integer_as_size_t(field[i].val);
       have_nbytes = 1;
@@ -241,7 +242,7 @@ static hs_object decode_vlen(msgpack_object obj) {
     verify(field[i].key.type == MSGPACK_OBJECT_STR);
     if(msgpack_str_equals(field[i].key, "shape")) {
       /* Store shape of the array */
-      result.vlen.shape = decode_shape(field[i].val);
+      decode_shape(field[i].val, &result.vlen.rank, &result.vlen.shape);
     } else if(msgpack_str_equals(field[i].key, "data")) {
       /* Field value should be an array */
       verify(field[i].val.type == MSGPACK_OBJECT_ARRAY);

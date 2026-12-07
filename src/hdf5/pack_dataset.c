@@ -30,7 +30,7 @@
   Setting nr_slices=0 is not allowed because we would have no way to decide
   on the shape of the result.
 */
-int pack_dataset_multi_slice_with_max_size(hid_t dataset_id, const int rank,
+int pack_dataset_multi_slice_with_max_size(struct dataset_cache_entry *dce, const int rank,
                                            const int nr_slices, const hsize_t *starts,
                                            const hsize_t *counts, const size_t buffer_size,
                                            msgpack_packer pk, const long long max_size) {
@@ -42,6 +42,14 @@ int pack_dataset_multi_slice_with_max_size(hid_t dataset_id, const int rank,
   hid_t mem_type_id = -1;
   char *buffer = NULL;
   int need_reclaim = 0;
+
+  /* starts and counts arrays must not be null if rank > 0 */
+  if(rank > 0) {
+    if((starts == NULL) || (counts == NULL))goto cleanup;
+  }
+
+  /* Get the dataset ID */
+  hid_t dataset_id = dce->dataset_id;
 
   /* Don't allow zero slices */
   if(nr_slices < 1)goto cleanup;
@@ -112,12 +120,18 @@ int pack_dataset_multi_slice_with_max_size(hid_t dataset_id, const int rank,
   for(int i=0; i<rank; i+=1)
     chunk_dims[i] = ms.total_count[i];
 
+  /* Size of dataset in the first dimension. Used to estimate how many files
+     we have opened in virtual datasets. Currently not used for scalars, but
+     we should avoid passing the undefined file_dims[0] for 0-d datasets. */
+  hsize_t length = 1;
+  if(rank > 0)length = file_dims[0];
+
   /* Read and encode array contents until done */
   while(true) {
 
     /* Try to select the next buffer full of elements to read */
     hsize_t nr_elements_to_read;
-    int err = multislice_select_next_buffer_data(&ms, file_space_id, &nr_elements_to_read);
+    int err = multislice_select_next_buffer_data(&ms, file_space_id, &nr_elements_to_read, length, dce);
 
     /* Negative return value indicates failure */
     if(err < 0)goto cleanup;
@@ -187,13 +201,16 @@ int pack_dataset_multi_slice_with_max_size(hid_t dataset_id, const int rank,
 
   Returns <0 on failure, 0 on success.
 */
-int pack_dataset(hid_t dataset_id, msgpack_packer pk, size_t data_size_limit, size_t buffer_size) {
+int pack_dataset(struct dataset_cache_entry *dce, msgpack_packer pk, size_t data_size_limit, size_t buffer_size) {
 
   int result = -1;
   hid_t dspace_id = -1;
   hid_t file_type_id = -1;
   hid_t mem_type_id = -1;
   char *buffer = NULL;
+
+  /* Get the dataset ID */
+  hid_t dataset_id = dce->dataset_id;
 
   /* Get dataset dimensions */
   dspace_id = H5Dget_space(dataset_id);
@@ -262,7 +279,7 @@ int pack_dataset(hid_t dataset_id, msgpack_packer pk, size_t data_size_limit, si
     }
     check(msgpack_pack_str(&pk, 4));
     check(msgpack_pack_str_body(&pk, "data", 4));
-    check(pack_dataset_slice(dataset_id, rank, start, count, buffer_size, pk));
+    check(pack_dataset_slice(dce, rank, start, count, buffer_size, pk));
   }
 
   /* Success */
