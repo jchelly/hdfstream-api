@@ -43,6 +43,11 @@ int pack_dataset_multi_slice_with_max_size(struct dataset_cache_entry *dce, cons
   char *buffer = NULL;
   int need_reclaim = 0;
 
+  /* starts and counts arrays must not be null if rank > 0 */
+  if(rank > 0) {
+    if((starts == NULL) || (counts == NULL))goto cleanup;
+  }
+
   /* Get the dataset ID */
   hid_t dataset_id = dce->dataset_id;
 
