@@ -1,6 +1,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <assert.h>
+#include <math.h>
 #include <hdf5.h>
 
 #include "dataset_cache.h"
@@ -169,17 +170,18 @@ void dataset_cache_entry_update_open_files(struct dataset_cache_entry *dce, hsiz
 
   /* If we only have a small number of files or elements, there's nothing to do */
   if(nr_files <= MAX_OPEN_VDS_FILES)return;
+  if(length <= MAX_OPEN_VDS_FILES)return;
   if(nr_files < 2)return;
 
   /* Assume equal partitioning between files */
   assert(nr_files > 0);
-  hsize_t elements_per_file = length / nr_files;
+  double elements_per_file = ((double) length) / ((double) nr_files);
   assert(elements_per_file > 0);
 
   /* Find range of affected files */
-  hsize_t file_start = start / elements_per_file;
+  hsize_t file_start = floor(((double) start) / elements_per_file);
   if(file_start >= nr_files)file_start = nr_files-1;
-  hsize_t file_end = (start+count) / elements_per_file;
+  hsize_t file_end = floor(((double) (start+count)) / elements_per_file);
   if(file_end >= nr_files)file_end = nr_files-1;
 
   /* Update the file open flags */
