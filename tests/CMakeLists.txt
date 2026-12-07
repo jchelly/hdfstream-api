@@ -38,7 +38,7 @@ add_library(testlib
   decoder.c
   pack_and_decode.c)
 target_compile_definitions(testlib PUBLIC MAX_SELECTIONS_PER_BUFFER=4)
-target_link_libraries(testlib ${HDF5_C_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT} msgpack-c rt)
+target_link_libraries(testlib ${HDF5_C_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT} msgpack-c rt m)
 
 # Unit tests of functions used to implement the reader processes and tests
 foreach(TEST_NAME

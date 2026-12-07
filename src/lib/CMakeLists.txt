@@ -21,6 +21,6 @@ target_compile_definitions(hdfstream
   PRIVATE SHADOW_CACHE
   PRIVATE _POSIX_C_SOURCE=200809L)
 
-target_link_libraries(hdfstream ${CMAKE_THREAD_LIBS_INIT} rt)
+target_link_libraries(hdfstream ${CMAKE_THREAD_LIBS_INIT} rt m)
 install(TARGETS hdfstream DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES ${CMAKE_CURRENT_BINARY_DIR}/hdfstream.h DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
