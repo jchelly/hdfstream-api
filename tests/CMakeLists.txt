@@ -66,6 +66,7 @@ foreach(TEST_NAME
     pack_dataset_failure
     pack_virtual_dataset
     pack_virtual_dataset_failure
+    pack_virtual_dataset_slice
     pack_dataset_scalar
     pack_dataset_vlen_string
     pack_dataset_vlen_int
