@@ -222,8 +222,8 @@ public class HDFStreamRequest {
         return;
     }
 
-    protected void streamObject(HDFStream hs, OutputStream out, int buffer_size, boolean write_body)
-        throws IOException, HDFStreamRequestException {
+    protected void streamObject(HDFStream hs, OutputStream out, int buffer_size, boolean write_body,
+                                LazyPermit permit) throws IOException, HDFStreamRequestException {
 
         // Return an internal server error if hdfstream didn't start
         if(hs==null) {
@@ -255,6 +255,7 @@ public class HDFStreamRequest {
 
             // Otherwise we need to read the data
             byte[] data = null;
+            permit.ensureAcquired();
             try (DataStream stream = hs.openObject(file.filesystem_path, object, max_depth, buffer_size, data_size_limit)) {
                 if(write_body) {
                     data = StreamCopier.copyStreamAndReturnIfSmall(stream, out, buffer_size, cache_info.max_cached_response_size);
@@ -268,6 +269,7 @@ public class HDFStreamRequest {
 
         } else {
             // In this case we're taking one or more dataset slices. These are not cached.
+            permit.ensureAcquired();
             try (DataStream stream = hs.openDatasetSlices(file.filesystem_path, object, slice_info.nr_slices,
                                                           slice_info.rank, slice_info.starts, slice_info.counts, buffer_size)) {
                 if(write_body)StreamCopier.copyStream(stream, out, buffer_size);
@@ -278,7 +280,8 @@ public class HDFStreamRequest {
 	return;
     }
 
-    public void streamResponse(HDFStream hs, OutputStream out, int buffer_size, boolean write_body) throws IOException, HDFStreamRequestException {
+    public void streamResponse(HDFStream hs, OutputStream out, int buffer_size, boolean write_body,
+                               LazyPermit permit) throws IOException, HDFStreamRequestException {
 
         if(file == null) {
             // Stream directory listing in msgpack format
@@ -288,7 +291,7 @@ public class HDFStreamRequest {
             if(write_body)streamFile(out);
         } else {
             // Stream a HDF5 object in msgpack format. Path must be a HDF5 file in this case.
-            streamObject(hs, out, buffer_size, write_body);
+            streamObject(hs, out, buffer_size, write_body, permit);
         }
     }
 }

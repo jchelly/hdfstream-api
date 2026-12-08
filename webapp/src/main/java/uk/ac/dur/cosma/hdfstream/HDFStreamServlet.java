@@ -71,6 +71,26 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
         return username;
     }
 
+    // Get a per-user semaphore used to limit concurrent requests
+    protected LazyPermit getPermit(HttpServletRequest request) throws ServletException, IOException {
+
+	// Determine identifier used to limit concurrent requests:
+	// Username if logged in, and IP address otherwise.
+        String username = getUserName(request);
+	String identifier = null;
+	if(username != null)
+	    identifier = username;
+	else
+	    identifier = request.getRemoteAddr();
+
+        // Locate the concurrent request count
+        ServletContext context = getServletContext();
+	ConcurrentRequestCount crc = (ConcurrentRequestCount) context.getAttribute("concurrent_request_count");
+
+        // Return the permit
+        return crc.getLazyPermit(identifier);
+    }
+
     // Return a function to determine if the current user belongs to a role
     protected CheckRole getCheckRole(HttpServletRequest request) {
         CheckRole in_role;
@@ -86,6 +106,14 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
     // Handle HEAD or GET requests
     // Procedure is the same in either case except that for HEAD we return without writing the response body
     protected void doHeadOrGet(HttpServletRequest request, HttpServletResponse response, boolean is_get)
+	throws ServletException, IOException
+    {
+        try(LazyPermit permit = getPermit(request)) {
+            doHeadOrGetWithPermit(request, response, is_get, permit);
+        }
+    }
+
+    protected void doHeadOrGetWithPermit(HttpServletRequest request, HttpServletResponse response, boolean is_get, LazyPermit permit)
 	throws ServletException, IOException
     {
         // Get the virtual directory structure
@@ -110,9 +138,6 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
 
         // Get object name from the request
         String object = request.getParameter("object");
-
-        // Locate the concurrent request count
-	ConcurrentRequestCount crc = (ConcurrentRequestCount) context.getAttribute("concurrent_request_count");
 
         // Get maximum recursion depth
         int max_depth = 0;
@@ -169,24 +194,12 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
         // Set the content type of the result
         response.setContentType("application/x-msgpack");
 
-	// Determine identifier used to limit concurrent requests:
-	// Username if logged in, and IP address otherwise.
-        String username = getUserName(request);
-	String identifier = null;
-	if(username != null)
-	    identifier = username;
-	else
-	    identifier = request.getRemoteAddr();
-
         // Send the response body
-        crc.acquire(identifier);
         try {
             ServletOutputStream out = response.getOutputStream();
-            hreq.streamResponse(hs, out, buffer_size, is_get);
+            hreq.streamResponse(hs, out, buffer_size, is_get, permit);
         } catch (HDFStreamRequestException e) {
             sendMsgpackError(response, e.getStatusCode(), e.getErrorMessage());
-        } finally {
-            crc.release(identifier);
         }
         return;
     }
@@ -196,10 +209,16 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
 
       These contain the same parameters as a GET, but msgpack encoded in the
       body of the post request.
-
-      TODO: limit reads with limited size input stream?
     */
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
+	throws ServletException, IOException
+    {
+        try(LazyPermit permit = getPermit(request)) {
+            doPostWithPermit(request, response, permit);
+        }
+    }
+
+    protected void doPostWithPermit(HttpServletRequest request, HttpServletResponse response, LazyPermit permit)
 	throws ServletException, IOException
     {
         // Get the virtual directory structure
@@ -277,7 +296,9 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
                     data_size_limit = unpacker.unpackLong();
                     break;
                 case "slice":
-                    // Slice could be expressed as a string or as nested arrays of integers
+                    // Slice could be expressed as a string or as nested arrays of integers.
+                    // It can be large, so acquire a permit before unpacking.
+                    permit.ensureAcquired();
                     slice = SliceInfo.fromUnpacker(unpacker);
                     break;
                 default:
@@ -289,9 +310,6 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
             sendMsgpackError(response, HttpServletResponse.SC_BAD_REQUEST, "Unable to decode request: "+e.getMessage());
             return;
         }
-
-        // Locate the concurrent request count
-	ConcurrentRequestCount crc = (ConcurrentRequestCount) context.getAttribute("concurrent_request_count");
 
         // Look up some parameters we need from the servlet context
         int buffer_size = (Integer) context.getAttribute("buffer_size");
@@ -311,24 +329,12 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
         // Set the content type of the result
         response.setContentType("application/x-msgpack");
 
-	// Determine identifier used to limit concurrent requests:
-	// Username if logged in, and IP address otherwise.
-        String username = getUserName(request);
-	String identifier = null;
-	if(username != null)
-	    identifier = username;
-	else
-	    identifier = request.getRemoteAddr();
-
         // Send the response body
-        crc.acquire(identifier);
         try {
             ServletOutputStream out = response.getOutputStream();
-            hreq.streamResponse(hs, out, buffer_size, true);
+            hreq.streamResponse(hs, out, buffer_size, true, permit);
         } catch (HDFStreamRequestException e) {
             sendMsgpackError(response, e.getStatusCode(), e.getErrorMessage());
-        } finally {
-            crc.release(identifier);
         }
         return;
     }

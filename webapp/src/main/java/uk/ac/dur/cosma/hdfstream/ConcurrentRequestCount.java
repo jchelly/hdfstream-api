@@ -24,31 +24,17 @@ public class ConcurrentRequestCount {
         user = new ConcurrentHashMap<String, Semaphore>();
     }
 
-    public void acquire(String username) {
+    public LazyPermit getLazyPermit(String username) {
 
         /* Empty string name indicates not authenticated */
         String name = (username != null) ? username : "";
 
         /* max_requests=0 indicates that no limit should be applied */
-        if(max_requests==0)return;
+        if(max_requests==0)return new LazyPermit(null);
 
         /* Get user specific semaphore, creating it if necessary */
         Semaphore sem = user.computeIfAbsent(name, s -> new Semaphore(max_requests));
-
-        /* Acquire a permit from the semaphore (may block) */
-        sem.acquireUninterruptibly();
-    }
-
-    public void release(String username) {
-
-        /* Empty string name indicates not authenticated */
-        String name = (username != null) ? username : "";
-
-        /* max_requests=0 indicates that no limit should be applied */
-        if(max_requests==0)return;
-
-        /* Release a user specific permit */
-        user.get(name).release();
+        return new LazyPermit(sem);
     }
 
     /* Report number of running queries per user. Only works if a limit is set. */
