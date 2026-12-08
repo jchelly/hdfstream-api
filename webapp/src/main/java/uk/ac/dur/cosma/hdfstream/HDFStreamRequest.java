@@ -223,7 +223,7 @@ public class HDFStreamRequest {
     }
 
     protected void streamObject(HDFStream hs, OutputStream out, int buffer_size, boolean write_body,
-                                LazyPermit user_permit, LazyPermit global_permit) throws IOException, HDFStreamRequestException {
+                                LazyPermit user_permit) throws IOException, HDFStreamRequestException {
 
         // Return an internal server error if hdfstream didn't start
         if(hs==null) {
@@ -245,7 +245,7 @@ public class HDFStreamRequest {
             // and we shouldn't be here if it wasn't specified. Make a cache key for this request.
             CacheKey cache_key = new CacheKey(file.filesystem_path, object, max_depth, data_size_limit);
 
-            // Return a cached response if we can
+            // Return a cached response if we can. In this case we don't limit concurrent requests.
             byte[] cached_data = cache_info.request_cache.getIfPresent(cache_key);
             if(cached_data != null) {
                 // Response is in the cache
@@ -256,7 +256,6 @@ public class HDFStreamRequest {
             // Otherwise we need to read the data
             byte[] data = null;
             user_permit.ensureAcquired();
-            global_permit.ensureAcquired();
             try (DataStream stream = hs.openObject(file.filesystem_path, object, max_depth, buffer_size, data_size_limit)) {
                 if(write_body) {
                     data = StreamCopier.copyStreamAndReturnIfSmall(stream, out, buffer_size, cache_info.max_cached_response_size);
@@ -271,7 +270,6 @@ public class HDFStreamRequest {
         } else {
             // In this case we're taking one or more dataset slices. These are not cached.
             user_permit.ensureAcquired();
-            global_permit.ensureAcquired();
             try (DataStream stream = hs.openDatasetSlices(file.filesystem_path, object, slice_info.nr_slices,
                                                           slice_info.rank, slice_info.starts, slice_info.counts, buffer_size)) {
                 if(write_body)StreamCopier.copyStream(stream, out, buffer_size);
@@ -283,7 +281,7 @@ public class HDFStreamRequest {
     }
 
     public void streamResponse(HDFStream hs, OutputStream out, int buffer_size, boolean write_body,
-                               LazyPermit user_permit, LazyPermit global_permit) throws IOException, HDFStreamRequestException {
+                               LazyPermit user_permit) throws IOException, HDFStreamRequestException {
 
         if(file == null) {
             // Stream directory listing in msgpack format
@@ -293,7 +291,7 @@ public class HDFStreamRequest {
             if(write_body)streamFile(out);
         } else {
             // Stream a HDF5 object in msgpack format. Path must be a HDF5 file in this case.
-            streamObject(hs, out, buffer_size, write_body, user_permit, global_permit);
+            streamObject(hs, out, buffer_size, write_body, user_permit);
         }
     }
 }

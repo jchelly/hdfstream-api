@@ -210,7 +210,7 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
         // Send the response body
         try {
             ServletOutputStream out = response.getOutputStream();
-            hreq.streamResponse(hs, out, buffer_size, is_get, user_permit, global_permit);
+            hreq.streamResponse(hs, out, buffer_size, is_get, user_permit);
         } catch (HDFStreamRequestException e) {
             sendMsgpackError(response, e.getStatusCode(), e.getErrorMessage());
         }
@@ -312,7 +312,9 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
                     break;
                 case "slice":
                     // Slice could be expressed as a string or as nested arrays of integers.
-                    // It can be large, so acquire a permit before unpacking.
+                    // It can be large, so acquire a permit before unpacking to limit peak
+                    // memory usage. We also need to avoid letting one user hog all of the
+                    // global permits by acquiring a per-user permit first.
                     user_permit.ensureAcquired();
                     global_permit.ensureAcquired();
                     slice = SliceInfo.fromUnpacker(unpacker);
@@ -348,7 +350,7 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
         // Send the response body
         try {
             ServletOutputStream out = response.getOutputStream();
-            hreq.streamResponse(hs, out, buffer_size, true, user_permit, global_permit);
+            hreq.streamResponse(hs, out, buffer_size, true, user_permit);
         } catch (HDFStreamRequestException e) {
             sendMsgpackError(response, e.getStatusCode(), e.getErrorMessage());
         }
