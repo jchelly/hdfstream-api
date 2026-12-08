@@ -71,8 +71,19 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
         return username;
     }
 
+    // Get a semaphore used to limit total concurrent requests
+    protected LazyPermit getGlobalPermit(HttpServletRequest request) throws ServletException, IOException {
+
+        // Locate the concurrent request count
+        ServletContext context = getServletContext();
+	ConcurrentRequestCount crc = (ConcurrentRequestCount) context.getAttribute("concurrent_request_count");
+
+        // Return the permit
+        return crc.getLazyGlobalPermit();
+    }
+
     // Get a per-user semaphore used to limit concurrent requests
-    protected LazyPermit getPermit(HttpServletRequest request) throws ServletException, IOException {
+    protected LazyPermit getUserPermit(HttpServletRequest request) throws ServletException, IOException {
 
 	// Determine identifier used to limit concurrent requests:
 	// Username if logged in, and IP address otherwise.
@@ -88,7 +99,7 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
 	ConcurrentRequestCount crc = (ConcurrentRequestCount) context.getAttribute("concurrent_request_count");
 
         // Return the permit
-        return crc.getLazyPermit(identifier);
+        return crc.getLazyUserPermit(identifier);
     }
 
     // Return a function to determine if the current user belongs to a role
@@ -108,12 +119,14 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
     protected void doHeadOrGet(HttpServletRequest request, HttpServletResponse response, boolean is_get)
 	throws ServletException, IOException
     {
-        try(LazyPermit permit = getPermit(request)) {
-            doHeadOrGetWithPermit(request, response, is_get, permit);
+        try(LazyPermit user_permit = getUserPermit(request);
+            LazyPermit global_permit = getGlobalPermit(request)) {
+            doHeadOrGetWithPermit(request, response, is_get, user_permit, global_permit);
         }
     }
 
-    protected void doHeadOrGetWithPermit(HttpServletRequest request, HttpServletResponse response, boolean is_get, LazyPermit permit)
+    protected void doHeadOrGetWithPermit(HttpServletRequest request, HttpServletResponse response, boolean is_get,
+                                         LazyPermit user_permit, LazyPermit global_permit)
 	throws ServletException, IOException
     {
         // Get the virtual directory structure
@@ -197,7 +210,7 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
         // Send the response body
         try {
             ServletOutputStream out = response.getOutputStream();
-            hreq.streamResponse(hs, out, buffer_size, is_get, permit);
+            hreq.streamResponse(hs, out, buffer_size, is_get, user_permit, global_permit);
         } catch (HDFStreamRequestException e) {
             sendMsgpackError(response, e.getStatusCode(), e.getErrorMessage());
         }
@@ -213,12 +226,14 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
 	throws ServletException, IOException
     {
-        try(LazyPermit permit = getPermit(request)) {
-            doPostWithPermit(request, response, permit);
+        try(LazyPermit user_permit = getUserPermit(request);
+            LazyPermit global_permit = getGlobalPermit(request)) {
+            doPostWithPermit(request, response, user_permit, global_permit);
         }
     }
 
-    protected void doPostWithPermit(HttpServletRequest request, HttpServletResponse response, LazyPermit permit)
+    protected void doPostWithPermit(HttpServletRequest request, HttpServletResponse response,
+                                    LazyPermit user_permit, LazyPermit global_permit)
 	throws ServletException, IOException
     {
         // Get the virtual directory structure
@@ -298,7 +313,8 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
                 case "slice":
                     // Slice could be expressed as a string or as nested arrays of integers.
                     // It can be large, so acquire a permit before unpacking.
-                    permit.ensureAcquired();
+                    user_permit.ensureAcquired();
+                    global_permit.ensureAcquired();
                     slice = SliceInfo.fromUnpacker(unpacker);
                     break;
                 default:
@@ -332,7 +348,7 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
         // Send the response body
         try {
             ServletOutputStream out = response.getOutputStream();
-            hreq.streamResponse(hs, out, buffer_size, true, permit);
+            hreq.streamResponse(hs, out, buffer_size, true, user_permit, global_permit);
         } catch (HDFStreamRequestException e) {
             sendMsgpackError(response, e.getStatusCode(), e.getErrorMessage());
         }
