@@ -79,7 +79,7 @@ public class HDFStreamContextListener implements ServletContextListener{
         context.setAttribute("config", config);
 
         /* Set up object to limit concurrent requests per user */
-        ConcurrentRequestCount crc = new ConcurrentRequestCount(max_requests_per_user);
+        ConcurrentRequestCount crc = new ConcurrentRequestCount(max_requests_per_user, 2*nr_processes);
 	context.setAttribute("concurrent_request_count", crc);
 
         /* Create the request cache */

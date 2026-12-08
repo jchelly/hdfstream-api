@@ -71,6 +71,37 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
         return username;
     }
 
+    // Get a semaphore used to limit total concurrent requests
+    protected LazyPermit getGlobalPermit(HttpServletRequest request) throws ServletException, IOException {
+
+        // Locate the concurrent request count
+        ServletContext context = getServletContext();
+	ConcurrentRequestCount crc = (ConcurrentRequestCount) context.getAttribute("concurrent_request_count");
+
+        // Return the permit
+        return crc.getLazyGlobalPermit();
+    }
+
+    // Get a per-user semaphore used to limit concurrent requests
+    protected LazyPermit getUserPermit(HttpServletRequest request) throws ServletException, IOException {
+
+	// Determine identifier used to limit concurrent requests:
+	// Username if logged in, and IP address otherwise.
+        String username = getUserName(request);
+	String identifier = null;
+	if(username != null)
+	    identifier = username;
+	else
+	    identifier = request.getRemoteAddr();
+
+        // Locate the concurrent request count
+        ServletContext context = getServletContext();
+	ConcurrentRequestCount crc = (ConcurrentRequestCount) context.getAttribute("concurrent_request_count");
+
+        // Return the permit
+        return crc.getLazyUserPermit(identifier);
+    }
+
     // Return a function to determine if the current user belongs to a role
     protected CheckRole getCheckRole(HttpServletRequest request) {
         CheckRole in_role;
@@ -86,6 +117,16 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
     // Handle HEAD or GET requests
     // Procedure is the same in either case except that for HEAD we return without writing the response body
     protected void doHeadOrGet(HttpServletRequest request, HttpServletResponse response, boolean is_get)
+	throws ServletException, IOException
+    {
+        try(LazyPermit user_permit = getUserPermit(request);
+            LazyPermit global_permit = getGlobalPermit(request)) {
+            doHeadOrGetWithPermit(request, response, is_get, user_permit, global_permit);
+        }
+    }
+
+    protected void doHeadOrGetWithPermit(HttpServletRequest request, HttpServletResponse response, boolean is_get,
+                                         LazyPermit user_permit, LazyPermit global_permit)
 	throws ServletException, IOException
     {
         // Get the virtual directory structure
@@ -110,9 +151,6 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
 
         // Get object name from the request
         String object = request.getParameter("object");
-
-        // Locate the concurrent request count
-	ConcurrentRequestCount crc = (ConcurrentRequestCount) context.getAttribute("concurrent_request_count");
 
         // Get maximum recursion depth
         int max_depth = 0;
@@ -169,24 +207,12 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
         // Set the content type of the result
         response.setContentType("application/x-msgpack");
 
-	// Determine identifier used to limit concurrent requests:
-	// Username if logged in, and IP address otherwise.
-        String username = getUserName(request);
-	String identifier = null;
-	if(username != null)
-	    identifier = username;
-	else
-	    identifier = request.getRemoteAddr();
-
         // Send the response body
-        crc.acquire(identifier);
         try {
             ServletOutputStream out = response.getOutputStream();
-            hreq.streamResponse(hs, out, buffer_size, is_get);
+            hreq.streamResponse(hs, out, buffer_size, is_get, user_permit);
         } catch (HDFStreamRequestException e) {
             sendMsgpackError(response, e.getStatusCode(), e.getErrorMessage());
-        } finally {
-            crc.release(identifier);
         }
         return;
     }
@@ -196,10 +222,18 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
 
       These contain the same parameters as a GET, but msgpack encoded in the
       body of the post request.
-
-      TODO: limit reads with limited size input stream?
     */
     protected void doPost(HttpServletRequest request, HttpServletResponse response)
+	throws ServletException, IOException
+    {
+        try(LazyPermit user_permit = getUserPermit(request);
+            LazyPermit global_permit = getGlobalPermit(request)) {
+            doPostWithPermit(request, response, user_permit, global_permit);
+        }
+    }
+
+    protected void doPostWithPermit(HttpServletRequest request, HttpServletResponse response,
+                                    LazyPermit user_permit, LazyPermit global_permit)
 	throws ServletException, IOException
     {
         // Get the virtual directory structure
@@ -277,7 +311,12 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
                     data_size_limit = unpacker.unpackLong();
                     break;
                 case "slice":
-                    // Slice could be expressed as a string or as nested arrays of integers
+                    // Slice could be expressed as a string or as nested arrays of integers.
+                    // It can be large, so acquire a permit before unpacking to limit peak
+                    // memory usage. We also need to avoid letting one user hog all of the
+                    // global permits by acquiring a per-user permit first.
+                    user_permit.ensureAcquired();
+                    global_permit.ensureAcquired();
                     slice = SliceInfo.fromUnpacker(unpacker);
                     break;
                 default:
@@ -289,9 +328,6 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
             sendMsgpackError(response, HttpServletResponse.SC_BAD_REQUEST, "Unable to decode request: "+e.getMessage());
             return;
         }
-
-        // Locate the concurrent request count
-	ConcurrentRequestCount crc = (ConcurrentRequestCount) context.getAttribute("concurrent_request_count");
 
         // Look up some parameters we need from the servlet context
         int buffer_size = (Integer) context.getAttribute("buffer_size");
@@ -311,24 +347,12 @@ public class HDFStreamServlet extends HttpServlet implements Servlet {
         // Set the content type of the result
         response.setContentType("application/x-msgpack");
 
-	// Determine identifier used to limit concurrent requests:
-	// Username if logged in, and IP address otherwise.
-        String username = getUserName(request);
-	String identifier = null;
-	if(username != null)
-	    identifier = username;
-	else
-	    identifier = request.getRemoteAddr();
-
         // Send the response body
-        crc.acquire(identifier);
         try {
             ServletOutputStream out = response.getOutputStream();
-            hreq.streamResponse(hs, out, buffer_size, true);
+            hreq.streamResponse(hs, out, buffer_size, true, user_permit);
         } catch (HDFStreamRequestException e) {
             sendMsgpackError(response, e.getStatusCode(), e.getErrorMessage());
-        } finally {
-            crc.release(identifier);
         }
         return;
     }
