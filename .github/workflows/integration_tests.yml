@@ -80,7 +80,7 @@ jobs:
       - name: Test swiftsimio with pytest
         working-directory: ./downstream/swiftsimio
         run: |
-          pytest --hdfstream-server=http://localhost:8080/hdfstream
+          pytest -n 2 --hdfstream-server=http://localhost:8080/hdfstream
 
       - name: Stop hdfstream service
         uses: ./.github/actions/stop-hdfstream

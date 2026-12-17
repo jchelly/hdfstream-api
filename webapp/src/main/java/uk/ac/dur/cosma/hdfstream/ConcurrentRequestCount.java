@@ -12,53 +12,55 @@ import java.util.concurrent.Semaphore;
 */
 public class ConcurrentRequestCount {
 
+    Semaphore global_sem;
     ConcurrentHashMap<String, Semaphore> user;
-    int max_requests;
+    int max_requests_per_user;
+    int max_requests_total;
 
-    public ConcurrentRequestCount(int max_requests) {
+    public ConcurrentRequestCount(int max_requests_per_user, int max_requests_total) {
 
-        /* Record number of concurrent requests allowed */
-        this.max_requests = max_requests;
+        /* Record number of concurrent requests allowed per user */
+        this.max_requests_per_user = max_requests_per_user;
+
+        /* Record number of concurrent requests allowed in total */
+        this.max_requests_total = max_requests_total;
 
         /* Create an empty map of {username : semaphore} pairs */
         user = new ConcurrentHashMap<String, Semaphore>();
+
+        /* Create a semaphore to limit total requests */
+        if(max_requests_total > 0) {
+            global_sem = new Semaphore(max_requests_total);
+        } else {
+            global_sem = null;
+        }
     }
 
-    public void acquire(String username) {
+    public LazyPermit getLazyUserPermit(String username) {
 
         /* Empty string name indicates not authenticated */
         String name = (username != null) ? username : "";
 
-        /* max_requests=0 indicates that no limit should be applied */
-        if(max_requests==0)return;
+        /* max_requests_per_user=0 indicates that no limit should be applied */
+        if(max_requests_per_user==0)return new LazyPermit(null);
 
         /* Get user specific semaphore, creating it if necessary */
-        Semaphore sem = user.computeIfAbsent(name, s -> new Semaphore(max_requests));
-
-        /* Acquire a permit from the semaphore (may block) */
-        sem.acquireUninterruptibly();
+        Semaphore sem = user.computeIfAbsent(name, s -> new Semaphore(max_requests_per_user));
+        return new LazyPermit(sem);
     }
 
-    public void release(String username) {
-
-        /* Empty string name indicates not authenticated */
-        String name = (username != null) ? username : "";
-
-        /* max_requests=0 indicates that no limit should be applied */
-        if(max_requests==0)return;
-
-        /* Release a user specific permit */
-        user.get(name).release();
+    public LazyPermit getLazyGlobalPermit() {
+        return new LazyPermit(global_sem);
     }
 
     /* Report number of running queries per user. Only works if a limit is set. */
     public HashMap<String, Integer> getCounts() {
 
         HashMap<String, Integer> result = new HashMap<String, Integer>();
-        if(max_requests > 0) {
+        if(max_requests_per_user > 0) {
             for (Map.Entry<String, Semaphore> e : user.entrySet()) {
                 int nr_permits = e.getValue().availablePermits();
-                int nr_requests = max_requests - nr_permits;
+                int nr_requests = max_requests_per_user - nr_permits;
                 if(nr_requests > 0)
                     result.put(e.getKey(), nr_requests);
             }
