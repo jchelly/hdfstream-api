@@ -13,8 +13,16 @@ JNIEXPORT jlong JNICALL Java_uk_ac_dur_cosma_libhdfstream_DataStream_c_1read_1ch
   (void) thisObj;
   struct data_stream *stream = (struct data_stream *) ((intptr_t) ptr);
 
+  /* Check that the buffer is large enough  */
+  jsize buffer_len = (*env)->GetArrayLength(env, buffer);
+  if((long long) buffer_len < (long long) stream->buffer_size)return (jlong) -1;
+
+  /* Get a pointer to the buffer */
   jboolean isCopy;
   jbyte *jb = (*env)->GetByteArrayElements(env, buffer, &isCopy);
+  if(jb == NULL)return (jlong) -1;
+
+  /* Read the next data chunk */
   int status;
   size_t nr_bytes_read = hdfstream_read_chunk(stream, (char *) jb, &status);
   (*env)->ReleaseByteArrayElements(env, buffer, jb, 0);

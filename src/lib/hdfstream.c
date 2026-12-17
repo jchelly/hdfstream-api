@@ -148,6 +148,7 @@ struct data_stream *hdfstream_dataset_multi_slice_open(struct hdfstream *hs, con
   stream->srd = srd;
   srd->status = 0;
   stream->shared_data = rd->sm->data;
+  stream->buffer_size = buffer_size;
 
   /* Initialize semaphores */
   shared_data_init_semaphores(srd);
@@ -233,6 +234,7 @@ struct data_stream *hdfstream_object_open(struct hdfstream *hs, const char *file
   stream->srd = srd;
   srd->status = 0;
   stream->shared_data = rd->sm->data;
+  stream->buffer_size = buffer_size;
 
   /* Initialize semaphores */
   shared_data_init_semaphores(srd);
