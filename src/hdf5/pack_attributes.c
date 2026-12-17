@@ -81,14 +81,22 @@ int pack_attributes(hid_t obj_id, msgpack_packer pk) {
     int have_vlen = detect_vlen_types(mem_type_id);
     if(have_vlen < 0)goto cleanup;
 
-    /* Read attribute data into memory */
+    /* Determine number of elements to read */
     size_t count = 1;
     for(int i=0; i<rank; i+=1)
       count *= dims[i];
+    hssize_t npoints = H5Sget_select_npoints(dspace_id);
+    if(npoints < 0)goto cleanup;
+    if((size_t) npoints != count)goto cleanup;
+
+    /* Allocate the read buffer */
     size_t element_size = H5Tget_size(mem_type_id);
     if(element_size == 0)goto cleanup;
     size_t nr_bytes = count*element_size;
     buffer = malloc(nr_bytes);
+    if(!buffer)goto cleanup;
+
+    /* Read attribute data into memory */
     if(H5Aread(attr_id, mem_type_id, buffer) < 0)goto cleanup;
 
     /* Check if we read any vlen data which will need to be freed */
