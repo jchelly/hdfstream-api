@@ -313,8 +313,21 @@ size_t hdfstream_read_chunk(struct data_stream *stream, void *buffer, int *statu
     *status = 0;
   }
 
-  /* Copy the data to the output buffer */
-  if(buffer)memcpy(buffer, stream->shared_data+shared_buffer->offset, block_len);
+  if(buffer) {
+    if((block_len <= stream->buffer_size) && (block_len <= srd->buffer_size)) {
+
+      /* Copy the data to the output buffer */
+      memcpy(buffer, stream->shared_data+shared_buffer->offset, block_len);
+
+    } else {
+
+      /* Block is somehow too large for the buffer */
+      assert(false);
+      block_len = 0;
+      *status = BUFFER_STATUS_ERROR;
+
+    }
+  }
 
   /* Reset this buffer to empty */
   shared_buffer->used = 0;
