@@ -143,7 +143,9 @@ int multislice_select_next_buffer_data(struct multislice *ms, hid_t file_space_i
   */
   hsize_t nr_selections = 0;
   select_start = malloc(sizeof(hsize_t)*MAX_SELECTIONS_PER_BUFFER);
+  if(!select_start)goto cleanup;
   select_count = malloc(sizeof(hsize_t)*MAX_SELECTIONS_PER_BUFFER);
+  if(!select_count)goto cleanup;
 
   /* Compute how many elements we can select: one buffer full, or until end (whichever is less) */
   *nr_elements_to_read = 0;
