@@ -3,8 +3,8 @@
 #include <hdf5.h>
 #include <msgpack.h>
 #include "type_mapping.h"
+#include "slice_limits.h"
 
-#define HDFSTREAM_MAX_DIMS 32
 
 /*
   Pack the supplied HDF5 type to a msgpack packer in the form
@@ -99,7 +99,8 @@ int pack_numpy_type(hid_t dtype_id, char *field_name, msgpack_packer *pk) {
       /* Then pack the dimensions of the array */
       hsize_t dims[HDFSTREAM_MAX_DIMS];
       int rank = H5Tget_array_ndims(dtype_id);
-      H5Tget_array_dims(dtype_id, dims);
+      if((rank < 0) || (rank > HDFSTREAM_MAX_DIMS))return -1;
+      if(H5Tget_array_dims(dtype_id, dims) < 0)return -1;
       msgpack_pack_array(pk, rank);
       for(int i=0; i<rank; i+=1)
 	msgpack_pack_long(pk, (long) dims[i]);

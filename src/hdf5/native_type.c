@@ -48,8 +48,9 @@ hid_t make_packed_native_type(hid_t input_type_id) {
     {
       /* This is an array type. Get its dimensions. */
       int rank = H5Tget_array_ndims(input_type_id);
+      if((rank < 0) || (rank > HDFSTREAM_MAX_DIMS))return H5I_INVALID_HID;
       hsize_t dims[HDFSTREAM_MAX_DIMS];
-      H5Tget_array_dims(input_type_id, dims);
+      if(H5Tget_array_dims(input_type_id, dims) < 0)return H5I_INVALID_HID;
 
       /* Get the type of the array elements */
       hid_t element_type_id = H5Tget_super(input_type_id);
