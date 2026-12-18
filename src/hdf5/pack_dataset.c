@@ -59,6 +59,7 @@ int pack_dataset_multi_slice_with_max_size(struct dataset_cache_entry *dce, cons
 
   /* Get data type in the file */
   file_type_id = H5Dget_type(dataset_id);
+  if(file_type_id < 0)goto cleanup;
 
   /* Get data type in memory, with any struct padding removed */
   mem_type_id = make_packed_native_type(file_type_id);
@@ -78,6 +79,7 @@ int pack_dataset_multi_slice_with_max_size(struct dataset_cache_entry *dce, cons
 
   /* Get the size of the memory data type */
   size_t element_size = H5Tget_size(mem_type_id);
+  if(element_size == 0)goto cleanup;
 
   /* Compute number of values per element in the first axis:
      Since we require all slices to be the same size in dimensions
@@ -146,6 +148,16 @@ int pack_dataset_multi_slice_with_max_size(struct dataset_cache_entry *dce, cons
     } else {
       mem_space_id = H5Screate(H5S_SCALAR);
     }
+    if(mem_space_id < 0)goto cleanup;
+
+    /* Check the memory dataspace has the expected number of elements */
+    hssize_t npoints = H5Sget_select_npoints(mem_space_id);
+    if(npoints < 0)goto cleanup;
+    if(((hsize_t) npoints) != nr_elements_to_read*nr_elements)goto cleanup;
+
+    /* Check that the memory selection fits in the buffer */
+    hsize_t nr_bytes = nr_elements_to_read*nr_elements*element_size;
+    if(nr_bytes > buffer_size)goto cleanup;
 
     /* Read the selected elements */
     if(H5Dread(dataset_id, mem_type_id, mem_space_id, file_space_id, H5P_DEFAULT, buffer) < 0)
@@ -153,7 +165,6 @@ int pack_dataset_multi_slice_with_max_size(struct dataset_cache_entry *dce, cons
     if(have_vlen > 0)need_reclaim = 1;
 
     /* Pack the data to the msgpack_packer */
-    hsize_t nr_bytes = nr_elements_to_read*nr_elements*element_size;
     check(pack_contents_body(&pci, pk, mem_type_id, nr_elements_to_read*nr_elements, buffer, nr_bytes));
 
     /* Free vlen data if necessary */

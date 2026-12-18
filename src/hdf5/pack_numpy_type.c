@@ -3,8 +3,8 @@
 #include <hdf5.h>
 #include <msgpack.h>
 #include "type_mapping.h"
+#include "slice_limits.h"
 
-#define HDFSTREAM_MAX_DIMS 32
 
 /*
   Pack the supplied HDF5 type to a msgpack packer in the form
@@ -92,6 +92,7 @@ int pack_numpy_type(hid_t dtype_id, char *field_name, msgpack_packer *pk) {
       }
       /* Pack the data type of the array elements */
       hid_t element_type = H5Tget_super(dtype_id);
+      if(element_type < 0)return -1;
       int res = pack_numpy_type(element_type, field_name, pk);
       H5Tclose(element_type);
       if(res < 0)return -1;
@@ -99,7 +100,8 @@ int pack_numpy_type(hid_t dtype_id, char *field_name, msgpack_packer *pk) {
       /* Then pack the dimensions of the array */
       hsize_t dims[HDFSTREAM_MAX_DIMS];
       int rank = H5Tget_array_ndims(dtype_id);
-      H5Tget_array_dims(dtype_id, dims);
+      if((rank < 0) || (rank > HDFSTREAM_MAX_DIMS))return -1;
+      if(H5Tget_array_dims(dtype_id, dims) < 0)return -1;
       msgpack_pack_array(pk, rank);
       for(int i=0; i<rank; i+=1)
 	msgpack_pack_long(pk, (long) dims[i]);
@@ -117,10 +119,14 @@ int pack_numpy_type(hid_t dtype_id, char *field_name, msgpack_packer *pk) {
       /* Loop over fields and pack */
       for(int field_nr=0; field_nr<nr_fields; field_nr+=1) {
 	hid_t field_type_id = H5Tget_member_type(dtype_id, field_nr);
+        if(field_type_id < 0)return -1;
 	char *sub_field_name = H5Tget_member_name(dtype_id, field_nr);
-	int res = pack_numpy_type(field_type_id, sub_field_name, pk);
+	int res = -1;
+        if(sub_field_name) {
+          res = pack_numpy_type(field_type_id, sub_field_name, pk);
+          H5free_memory(sub_field_name);
+        }
 	H5Tclose(field_type_id);
-	H5free_memory(sub_field_name);
 	if(res != 0)return -1;
       }
       return 0;
@@ -131,6 +137,7 @@ int pack_numpy_type(hid_t dtype_id, char *field_name, msgpack_packer *pk) {
     {
       /* For vlen types we return the underlying type */
       hid_t vl_type_id = H5Tget_super(dtype_id);
+      if(vl_type_id < 0)return -1;
       int result = pack_numpy_type(vl_type_id, NULL, pk);
       H5Tclose(vl_type_id);
       return result;
@@ -214,6 +221,7 @@ int detect_vlen_types(hid_t dtype_id) {
     {
       /* This is an array. Need to check the type of the elements. */
       hid_t element_type = H5Tget_super(dtype_id);
+      if(element_type < 0)return -1;
       int is_vlen = detect_vlen_types(element_type);
       H5Tclose(element_type);
       return is_vlen;
@@ -226,6 +234,7 @@ int detect_vlen_types(hid_t dtype_id) {
       if(nr_fields < 0)return -1;
       for(int field_nr=0; field_nr<nr_fields; field_nr+=1) {
 	hid_t field_type_id = H5Tget_member_type(dtype_id, field_nr);
+        if(field_type_id < 0)return -1;
 	int is_vlen = detect_vlen_types(field_type_id);
 	H5Tclose(field_type_id);
 	if(is_vlen != 0)return is_vlen;

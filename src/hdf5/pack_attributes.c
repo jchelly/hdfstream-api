@@ -52,7 +52,9 @@ int pack_attributes(hid_t obj_id, msgpack_packer pk) {
     ssize_t len = H5Aget_name(attr_id, 0, NULL);
     if(len < 0)goto cleanup;
     name = malloc(len+1);
+    if(!name)goto cleanup;
     len = H5Aget_name(attr_id, len+1, name);
+    if(len < 0)goto cleanup;
 
     /* Add the attribute name to the map */
     check(msgpack_pack_str(&pk, len));
@@ -62,12 +64,14 @@ int pack_attributes(hid_t obj_id, msgpack_packer pk) {
     dspace_id = H5Aget_space(attr_id);
     if(dspace_id < 0)goto cleanup;
     int rank = H5Sget_simple_extent_ndims(dspace_id);
+    if(rank < 0)goto cleanup;
     if(rank > HDFSTREAM_MAX_DIMS)goto cleanup;
     hsize_t dims[HDFSTREAM_MAX_DIMS];
     if(H5Sget_simple_extent_dims(dspace_id, dims, NULL) < 0)goto cleanup;
 
     /* Get attribute data type information */
     file_type_id = H5Aget_type(attr_id);
+    if(file_type_id < 0)goto cleanup;
 
     /* Get data type in memory, with any struct padding removed */
     mem_type_id = make_packed_native_type(file_type_id);
@@ -77,12 +81,22 @@ int pack_attributes(hid_t obj_id, msgpack_packer pk) {
     int have_vlen = detect_vlen_types(mem_type_id);
     if(have_vlen < 0)goto cleanup;
 
-    /* Read attribute data into memory */
+    /* Determine number of elements to read */
     size_t count = 1;
     for(int i=0; i<rank; i+=1)
       count *= dims[i];
-    size_t nr_bytes = count*H5Tget_size(mem_type_id);
+    hssize_t npoints = H5Sget_select_npoints(dspace_id);
+    if(npoints < 0)goto cleanup;
+    if((size_t) npoints != count)goto cleanup;
+
+    /* Allocate the read buffer */
+    size_t element_size = H5Tget_size(mem_type_id);
+    if(element_size == 0)goto cleanup;
+    size_t nr_bytes = count*element_size;
     buffer = malloc(nr_bytes);
+    if(!buffer)goto cleanup;
+
+    /* Read attribute data into memory */
     if(H5Aread(attr_id, mem_type_id, buffer) < 0)goto cleanup;
 
     /* Check if we read any vlen data which will need to be freed */

@@ -28,6 +28,7 @@ int pack_soft_link(hid_t obj_id, const char *name, msgpack_packer pk, const H5L_
 
   /* Allocate storage for target path */
   target = malloc(link_info->u.val_size);
+  if(!target)goto cleanup;
 
   /* Get the link target path */
   if(H5Lget_val(obj_id, name, target, link_info->u.val_size, H5P_DEFAULT) < 0)goto cleanup;
